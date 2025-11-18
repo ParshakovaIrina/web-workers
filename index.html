@@ -1,61 +1,76 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <title>Title</title>
-    <style>
-    @keyframes spinner {
-            0% {
-        transform: scale(.1) rotate(0deg);
-        fill: currentColor;
-        }
-       
-    33% {
-        transform: scale(1) rotate(150deg);
-        fill: transparent;
-        }
-       
-    66% {
-        transform: scale(1) rotate(210deg);
-        fill: transparent;
-        }
-       
-    100% {
-        transform: scale(.1) rotate(360deg);
-        fill: currentColor;
-        }
-    }
-       
-    .spinner {
-        animation: spinner 1.5s infinite linear;
-        color: rgb(6, 75, 67);
-        }
-    </style>
+    <meta charset="UTF-8" />
+    <title>Service Worker Interaction</title>
 </head>
 <body>
-<button id="start">Start!</button>
+<h1>Сервис-воркер взаимодействие</h1>
 <div>
-    <svg xmlns="http://www.w3.org/2000/svg" width="64" height="56" fill="none" class="spinner">
-        <path stroke="currentColor" stroke-width="4" d="M3.464 30a4 4 0 0 1 0-4L16 4.287a4 4 0 0 1 3.464-2h25.072a4 4 0 0 1 3.464 2L60.536 26a4 4 0 0 1 0 4L48 51.713a4 4 0 0 1-3.464 2H19.464a4 4 0 0 1-3.464-2L3.464 30Z"/>
-    </svg>
+    <p>Результат: <span id="result">Loading...</span></p>
+    <button id="startBtn">Start</button>
+    <button id="unregisterBtn">Unregister Service Worker</button>
 </div>
-<div id="result"></div>
+
 <script>
-    let worker = null;
-
-    document.getElementById('start').addEventListener('click', () => {
-        if (!worker) {
-            worker = new Worker('./thread.js');
-
-            worker.onmessage = (e) => {
-                document.getElementById('result').innerText = e.data;
-            };
+    const getServiceWorker = async (scriptURL, options) => {
+        if ("serviceWorker" in navigator) {
+            try {
+                let registration = await navigator.serviceWorker.getRegistration();
+                if (!registration) {
+                    registration = await navigator.serviceWorker.register(scriptURL, options);
+                    await navigator.serviceWorker.ready;
+                }
+                return {
+                    registration: registration,
+                    container: navigator.serviceWorker,
+                    controller: registration.active,
+                    addEventListener: navigator.serviceWorker.addEventListener.bind(navigator.serviceWorker),
+                    postMessage: registration.active.postMessage.bind(registration.active)
+                };
+            } catch (error) {
+                console.error(`Registration failed with ${error}`);
+            }
         }
-        worker.postMessage({ command: 'start', timeout: 5000 });
+    }
 
-        worker.addEventListener('message', evt => {
-            document.getElementById('result').innerHTML = evt.data;
-        });
+    let serviceWorker;
+
+    const updateResult = (res) => {
+        document.getElementById('result').textContent = res;
+    };
+
+    const handleMessage = (evt) => {
+        if (evt.data && evt.data.type === 'result') {
+            updateResult(evt.data.payload);
+        }
+    };
+
+    (async () => {
+        serviceWorker = await getServiceWorker('./thread.js', { scope: './' });
+        if (!serviceWorker) {
+            console.error('Не удалось зарегистрировать сервис-воркер');
+            return;
+        }
+
+        serviceWorker.addEventListener('message', handleMessage);
+
+        await self.claim && self.claim();
+
+        serviceWorker.postMessage({ type: 'getCached' });
+    })();
+
+    document.getElementById('startBtn').addEventListener('click', () => {
+        if (serviceWorker) {
+            serviceWorker.postMessage({ type: 'recalculate' });
+        }
+    });
+
+    document.getElementById('unregisterBtn').addEventListener('click', async () => {
+        if (serviceWorker && serviceWorker.registration) {
+            await serviceWorker.registration.unregister();
+            alert('Сервис-воркер удален');
+        }
     });
 </script>
 </body>
