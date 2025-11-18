@@ -41,7 +41,7 @@
 </div>
 <div id="result"></div>
 <script>
-    let worker = null; // Переменная для воркера
+    let worker = null;
 
     document.getElementById('start').addEventListener('click', () => {
         if (!worker) {
@@ -51,20 +51,12 @@
                 document.getElementById('result').innerText = e.data;
             };
         }
+        worker.postMessage({ command: 'start', timeout: 5000 });
 
-        worker.postMessage({ command: 'start', timeout: 3000 });
+        worker.addEventListener('message', evt => {
+            document.getElementById('result').innerHTML = evt.data;
+        });
     });
-
-    if (window.Worker) {
-        const worker = new Worker('./thread.js');
-        worker.postMessage({ command: 'start', timeout: 3000 });
-
-        worker.onmessage = (e) => {
-            document.getElementById('result').innerText = e.data;
-            worker.terminate();
-            console.log('Worker terminated');
-        };
-    }
 </script>
 </body>
 </html>
